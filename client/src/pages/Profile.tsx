@@ -20,7 +20,14 @@ const formSchema = z.object({
   relationshipGoal: z.string().min(1, "Please select a relationship goal"),
   pitchFriend: z.string().optional(),
   pitchNote: z.string().optional(),
+  interests: z.array(z.string()).optional(),
 });
+
+const interestOptions = [
+  "Hiking", "Yoga", "Cooking", "Travel", "Music", "Movies", "Reading", "Gaming",
+  "Photography", "Art", "Fitness", "Meditation", "Surfing", "Skiing", "Dancing",
+  "Wine", "Coffee", "Volunteering", "Sports", "Gardening"
+];
 
 const friends = [
   { id: "f1", name: "Jessica", avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop" },
@@ -58,6 +65,7 @@ export default function Profile() {
       relationshipGoal: "long_term",
       pitchFriend: "",
       pitchNote: "",
+      interests: [],
     },
   });
 
@@ -69,6 +77,7 @@ export default function Profile() {
         relationshipGoal: user.relationshipGoal,
         pitchFriend: "",
         pitchNote: "",
+        interests: user.interests || [],
       });
       setPhotos(user.photos || []);
     }
@@ -80,8 +89,17 @@ export default function Profile() {
       bio: values.bio,
       relationshipGoal: values.relationshipGoal,
       photos,
+      interests: values.interests || [],
     });
   }
+
+  const toggleInterest = (interest: string) => {
+    const current = form.getValues("interests") || [];
+    const updated = current.includes(interest)
+      ? current.filter(i => i !== interest)
+      : [...current, interest];
+    form.setValue("interests", updated);
+  };
 
   const handleAddPhoto = () => {
     toast({

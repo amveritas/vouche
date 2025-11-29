@@ -180,10 +180,50 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="flex gap-2 flex-wrap">
-                    <span className="px-3 py-1 rounded-full bg-secondary text-[13px] font-medium text-foreground">
-                      {otherUser?.bio?.substring(0, 30) || "New to Vouche"}
-                    </span>
+                  <div className="space-y-3">
+                    <div className="flex gap-2 flex-wrap">
+                      <span className="px-3 py-1 rounded-full bg-secondary text-[13px] font-medium text-foreground">
+                        {otherUser?.bio?.substring(0, 30) || "New to Vouche"}
+                      </span>
+                    </div>
+                    
+                    {otherUser?.interests && otherUser.interests.length > 0 && (
+                      <div>
+                        <p className="text-[12px] font-semibold text-muted-foreground mb-2">Interests:</p>
+                        <div className="flex gap-2 flex-wrap">
+                          {(() => {
+                            const userInterests = user?.interests || [];
+                            const commonInterests = otherUser.interests.filter(i => userInterests.includes(i));
+                            
+                            return (
+                              <>
+                                {otherUser.interests.map((interest: string) => (
+                                  <span
+                                    key={interest}
+                                    className={`px-2.5 py-1 rounded-full text-[12px] font-medium ${
+                                      commonInterests.includes(interest)
+                                        ? "bg-primary/20 text-primary"
+                                        : "bg-secondary text-muted-foreground"
+                                    }`}
+                                  >
+                                    {commonInterests.includes(interest) ? "✓ " : ""}{interest}
+                                  </span>
+                                ))}
+                              </>
+                            );
+                          })()}
+                        </div>
+                        {(() => {
+                          const userInterests = user?.interests || [];
+                          const commonCount = otherUser.interests.filter((i: string) => userInterests.includes(i)).length;
+                          return commonCount > 0 ? (
+                            <p className="text-[11px] text-primary font-semibold mt-2">
+                              {commonCount} interest{commonCount !== 1 ? 's' : ''} in common
+                            </p>
+                          ) : null;
+                        })()}
+                      </div>
+                    )}
                   </div>
                 </div>
 

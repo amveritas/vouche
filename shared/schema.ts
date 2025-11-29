@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   bio: text("bio"),
   relationshipGoal: text("relationship_goal").notNull(),
   photos: text("photos").array().notNull().default(sql`ARRAY[]::text[]`),
+  interests: text("interests").array().notNull().default(sql`ARRAY[]::text[]`),
   invitedBy: varchar("invited_by"),
   inviteCode: text("invite_code").unique(),
   isVerified: boolean("is_verified").notNull().default(false),
