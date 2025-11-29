@@ -50,13 +50,13 @@
   --popover: 0 0% 100%;
   --popover-foreground: 0 0% 0%;
 
-  /* Teal #00A89D */
-  --primary: 174 100% 33%;
+  /* Magenta Purple #D946EF */
+  --primary: 280 100% 50%;
   --primary-foreground: 0 0% 100%;
 
   /* System Gray 6 / Secondary Background #F2F2F7 */
   --secondary: 240 14% 96%;
-  --secondary-foreground: 174 100% 33%; /* Teal text on secondary buttons often */
+  --secondary-foreground: 280 100% 50%; /* Magenta Purple text on secondary buttons often */
 
   /* System Gray 2 #AEAEB2 (for muted text) */
   --muted: 240 14% 96%;
@@ -73,7 +73,7 @@
   /* Borders - System Gray 4 #D1D1D6 */
   --border: 240 5% 83%;
   --input: 240 5% 90%; /* Slightly lighter for inputs */
-  --ring: 174 100% 33%;
+  --ring: 280 100% 50%;
 
   --radius: 0.75rem; /* 12px default */
 }
@@ -89,7 +89,7 @@
   --popover: 240 4% 11%;
   --popover-foreground: 0 0% 100%;
 
-  --primary: 174 100% 33%;
+  --primary: 280 100% 50%;
   --primary-foreground: 0 0% 100%;
 
   --secondary: 240 4% 16%; /* System Gray 5 Dark */
@@ -106,7 +106,7 @@
 
   --border: 240 4% 24%;
   --input: 240 4% 24%;
-  --ring: 174 100% 33%;
+  --ring: 280 100% 50%;
 }
 
 @layer base {
