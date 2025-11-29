@@ -12,6 +12,12 @@ export const users = pgTable("users", {
   photos: text("photos").array().notNull().default(sql`ARRAY[]::text[]`),
   invitedBy: varchar("invited_by"),
   inviteCode: text("invite_code").unique(),
+  isVerified: boolean("is_verified").notNull().default(false),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  photoVerified: boolean("photo_verified").notNull().default(false),
+  verificationCode: text("verification_code"),
+  verificationAttempts: integer("verification_attempts").notNull().default(0),
+  verificationCodeExpiresAt: timestamp("verification_code_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

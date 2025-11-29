@@ -21,12 +21,22 @@ import { eq, desc, and, or } from "drizzle-orm";
 const sql = neon(process.env.DATABASE_URL!);
 const db = drizzle(sql);
 
+function generateVerificationCode(): string {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+  
+  // Verification
+  sendVerificationCode(userId: string, email: string): Promise<string>;
+  verifyEmail(userId: string, code: string): Promise<boolean>;
+  markPhotoVerified(userId: string): Promise<void>;
+  markUserVerified(userId: string): Promise<void>;
 
   // Matches
   getMatchesForUser(userId: string): Promise<Match[]>;
@@ -79,6 +89,65 @@ export class DbStorage implements IStorage {
   async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
     const result = await db.update(users).set(data).where(eq(users.id, id)).returning();
     return result[0];
+  }
+
+  // Verification
+  async sendVerificationCode(userId: string, email: string): Promise<string> {
+    const code = generateVerificationCode();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    
+    await db.update(users).set({
+      verificationCode: code,
+      verificationCodeExpiresAt: expiresAt,
+      verificationAttempts: 0,
+    }).where(eq(users.id, userId));
+    
+    console.log(`[Demo Mode] Verification code for ${email}: ${code}`);
+    return code;
+  }
+
+  async verifyEmail(userId: string, code: string): Promise<boolean> {
+    const user = await this.getUser(userId);
+    if (!user) return false;
+
+    // Check if code is valid
+    if (user.verificationCode !== code) {
+      // Increment attempts
+      await db.update(users).set({
+        verificationAttempts: (user.verificationAttempts || 0) + 1,
+      }).where(eq(users.id, userId));
+      return false;
+    }
+
+    // Check if code expired
+    if (user.verificationCodeExpiresAt && user.verificationCodeExpiresAt < new Date()) {
+      return false;
+    }
+
+    // Mark as verified
+    await db.update(users).set({
+      emailVerified: true,
+      verificationCode: null,
+      verificationCodeExpiresAt: null,
+      verificationAttempts: 0,
+    }).where(eq(users.id, userId));
+
+    return true;
+  }
+
+  async markPhotoVerified(userId: string): Promise<void> {
+    await db.update(users).set({
+      photoVerified: true,
+    }).where(eq(users.id, userId));
+  }
+
+  async markUserVerified(userId: string): Promise<void> {
+    const user = await this.getUser(userId);
+    if (user && user.emailVerified && user.photoVerified) {
+      await db.update(users).set({
+        isVerified: true,
+      }).where(eq(users.id, userId));
+    }
   }
 
   // Matches
@@ -251,14 +320,11 @@ export class DbStorage implements IStorage {
 
   // Friend Network Recommendations
   async getRecommendedMatches(userId: string): Promise<any[]> {
-    // Get all users who were suggested by the current user's friends (invitedBy)
-    // This creates a friend network relationship
     const userList = await db.select().from(users);
     const currentUser = await this.getUser(userId);
     
     if (!currentUser) return [];
 
-    // Find all users suggested to the current user
     const suggestedMatches = await db.select().from(matches)
       .where(
         or(
@@ -267,18 +333,16 @@ export class DbStorage implements IStorage {
         )
       );
 
-    // Get unique suggested user IDs
     const suggestedUserIds = new Set(
       suggestedMatches.map(m => m.user1Id === userId ? m.user2Id : m.user1Id)
     );
 
-    // Find mutual friend network connections
     const recommendations: any[] = [];
     
     for (const potentialMatch of userList) {
       if (potentialMatch.id === userId || suggestedUserIds.has(potentialMatch.id)) continue;
+      if (!potentialMatch.isVerified) continue; // Only recommend verified users
 
-      // Find mutual matchmakers (people who could be vouching for both)
       const matchesForCurrent = await db.select().from(matches)
         .where(
           or(
@@ -295,7 +359,6 @@ export class DbStorage implements IStorage {
           )
         );
 
-      // Find common matchmakers (people who've suggested to both users)
       const currentMatchmakers = new Set(
         matchesForCurrent.map(m => m.suggestedBy)
       );
@@ -303,7 +366,6 @@ export class DbStorage implements IStorage {
       const potentialMatchmakers = matchesForPotential.map(m => m.suggestedBy);
       const mutualFriends = potentialMatchmakers.filter(mm => currentMatchmakers.has(mm));
 
-      // If they have mutual friends in the network, recommend them
       if (mutualFriends.length > 0) {
         const mutualFriendUsers = await Promise.all(
           mutualFriends.map(id => this.getUser(id))
@@ -318,7 +380,6 @@ export class DbStorage implements IStorage {
       }
     }
 
-    // Sort by mutual friend count (more connections = better recommendation)
     return recommendations.sort((a, b) => b.mutualFriendCount - a.mutualFriendCount);
   }
 

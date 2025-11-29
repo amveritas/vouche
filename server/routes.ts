@@ -232,5 +232,53 @@ export async function registerRoutes(
     }
   });
 
+  // Verification routes
+  app.post("/api/auth/send-code", async (req, res) => {
+    try {
+      const { userId, email } = req.body;
+      if (!userId || !email) {
+        return res.status(400).json({ error: "userId and email are required" });
+      }
+
+      const code = await storage.sendVerificationCode(userId, email);
+      res.json({ code, message: "Verification code sent (check console in demo mode)" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to send verification code" });
+    }
+  });
+
+  app.post("/api/auth/verify-email", async (req, res) => {
+    try {
+      const { userId, code } = req.body;
+      if (!userId || !code) {
+        return res.status(400).json({ error: "userId and code are required" });
+      }
+
+      const verified = await storage.verifyEmail(userId, code);
+      if (!verified) {
+        return res.status(400).json({ error: "Invalid or expired code" });
+      }
+
+      res.json({ message: "Email verified successfully" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to verify email" });
+    }
+  });
+
+  app.post("/api/auth/verify-photo", async (req, res) => {
+    try {
+      const { userId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ error: "userId is required" });
+      }
+
+      await storage.markPhotoVerified(userId);
+      await storage.markUserVerified(userId);
+      res.json({ message: "Photos verified" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to verify photos" });
+    }
+  });
+
   return httpServer;
 }

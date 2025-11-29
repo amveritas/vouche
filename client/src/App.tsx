@@ -9,9 +9,20 @@ import Home from "@/pages/Home";
 import Feedback from "@/pages/Feedback";
 import Leaderboard from "@/pages/Leaderboard";
 import Profile from "@/pages/Profile";
+import Verify from "@/pages/Verify";
 import { UserProvider } from "@/lib/UserContext";
+import VerificationGate from "@/components/VerificationGate";
 
 function Router() {
+  return (
+    <Switch>
+      <Route path="/verify" component={Verify} />
+      <Route component={VerificationGate} />
+    </Switch>
+  );
+}
+
+function ProtectedRouter() {
   return (
     <Layout>
       <Switch>
@@ -31,7 +42,7 @@ function App() {
       <UserProvider>
         <TooltipProvider>
           <Toaster />
-          <Router />
+          <VerificationGate />
         </TooltipProvider>
       </UserProvider>
     </QueryClientProvider>
