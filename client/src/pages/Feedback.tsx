@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2 } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useUser } from "@/lib/UserContext";
+import { useLocation } from "wouter";
 
 const formSchema = z.object({
   rating: z.string().min(1, "Please rate the date"),
@@ -17,20 +21,66 @@ const formSchema = z.object({
 
 export default function Feedback() {
   const { toast } = useToast();
+  const { userId } = useUser();
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+
+  const { data: matches = [] } = useQuery({
+    queryKey: ["matches", userId],
+    queryFn: () => api.getMatches(userId),
+  });
+
+  const completedMatch = matches.find((m: any) => m.status === "date_completed");
+
+  const feedbackMutation = useMutation({
+    mutationFn: (data: any) => api.createFeedback(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["matches"] });
+      toast({
+        title: "Feedback Submitted",
+        description: "Thank you. Your feedback helps us improve matches.",
+      });
+      setLocation("/");
+    },
+  });
+
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       notes: "",
-      vibe: "friendly", // Default to friendly
+      vibe: "friendly",
     },
   });
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    toast({
-      title: "Feedback Submitted",
-      description: "Thank you. Your feedback helps us improve matches.",
+    if (!completedMatch) {
+      toast({
+        title: "No Date to Review",
+        description: "You don't have any completed dates to review.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    feedbackMutation.mutate({
+      matchId: completedMatch.id,
+      fromUserId: userId,
+      rating: parseInt(values.rating),
+      vibe: values.vibe,
+      secondDate: values.secondDate === "yes",
+      notes: values.notes,
     });
-    console.log(values);
+  }
+
+  if (!completedMatch) {
+    return (
+      <div className="max-w-md mx-auto text-center py-12">
+        <h1 className="text-[34px] font-bold mb-4">No Feedback Pending</h1>
+        <p className="text-muted-foreground">
+          You don't have any completed dates to review right now.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -38,14 +88,12 @@ export default function Feedback() {
       <header className="mb-6">
         <h1 className="text-[34px] font-bold mb-2">Feedback</h1>
         <p className="text-[17px] text-muted-foreground leading-snug">
-          Share your experience with Sarah to unlock new matches.
+          Share your experience with {completedMatch.otherUser?.name || "your match"} to unlock new matches.
         </p>
       </header>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          
-          {/* Rating Section */}
           <div className="bg-white rounded-[12px] p-4 shadow-sm">
             <FormField
               control={form.control}
@@ -77,7 +125,6 @@ export default function Feedback() {
             />
           </div>
 
-          {/* Vibe Section - iOS Segmented Control Style */}
           <div className="bg-white rounded-[12px] p-4 shadow-sm">
             <FormField
               control={form.control}
@@ -111,7 +158,6 @@ export default function Feedback() {
             />
           </div>
 
-          {/* Second Date - Yes/No */}
           <div className="bg-white rounded-[12px] p-4 shadow-sm">
             <FormField
               control={form.control}
@@ -149,7 +195,6 @@ export default function Feedback() {
             />
           </div>
 
-          {/* Notes */}
           <div className="bg-white rounded-[12px] p-4 shadow-sm">
             <FormField
               control={form.control}
@@ -170,8 +215,8 @@ export default function Feedback() {
             />
           </div>
 
-          <Button type="submit" className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90">
-            Submit Feedback
+          <Button type="submit" disabled={feedbackMutation.isPending} className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90">
+            {feedbackMutation.isPending ? "Submitting..." : "Submit Feedback"}
           </Button>
         </form>
       </Form>

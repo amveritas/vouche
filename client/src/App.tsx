@@ -9,6 +9,7 @@ import Home from "@/pages/Home";
 import Feedback from "@/pages/Feedback";
 import Leaderboard from "@/pages/Leaderboard";
 import Profile from "@/pages/Profile";
+import { UserProvider } from "@/lib/UserContext";
 
 function Router() {
   return (
@@ -27,10 +28,12 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <UserProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </UserProvider>
     </QueryClientProvider>
   );
 }
