@@ -32,11 +32,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             
             <div className="w-px h-6 bg-border mx-2 hidden md:block"></div>
             
-            <button className="p-1 ml-2 hidden md:block">
-              <div className="w-8 h-8 rounded-full bg-muted overflow-hidden border border-border/50">
-                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop" alt="Profile" className="w-full h-full object-cover" />
-              </div>
-            </button>
+            <Link href="/profile">
+              <button className="p-1 ml-2 hidden md:block">
+                <div className={`w-8 h-8 rounded-full overflow-hidden border transition-all ${isActive('/profile') ? 'border-primary ring-2 ring-primary/20' : 'border-border/50'}`}>
+                  <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop" alt="Profile" className="w-full h-full object-cover" />
+                </div>
+              </button>
+            </Link>
           </div>
         </div>
       </nav>

@@ -8,6 +8,7 @@ import Layout from "@/components/layout/Layout";
 import Home from "@/pages/Home";
 import Feedback from "@/pages/Feedback";
 import Leaderboard from "@/pages/Leaderboard";
+import Profile from "@/pages/Profile";
 
 function Router() {
   return (
@@ -16,6 +17,7 @@ function Router() {
         <Route path="/" component={Home} />
         <Route path="/feedback" component={Feedback} />
         <Route path="/leaderboard" component={Leaderboard} />
+        <Route path="/profile" component={Profile} />
         <Route component={NotFound} />
       </Switch>
     </Layout>
