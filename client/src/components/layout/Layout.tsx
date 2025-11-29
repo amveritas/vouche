@@ -11,7 +11,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-xl border-t border-border md:top-0 md:bottom-auto md:border-b md:border-t-0">
         <div className="max-w-2xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link href="/" className="text-[22px] font-semibold tracking-tight text-foreground hover:opacity-80 transition-opacity">
-            Vouch
+            Vouche
           </Link>
           
           <div className="flex items-center justify-between md:justify-end w-full md:w-auto md:space-x-8 px-4 md:px-0">
