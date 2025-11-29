@@ -53,6 +53,21 @@ export async function registerRoutes(
     }
   });
 
+  // Recommended matches based on friend network
+  app.get("/api/matches/recommended", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) {
+        return res.status(400).json({ error: "userId is required" });
+      }
+
+      const recommendations = await storage.getRecommendedMatches(userId);
+      res.json(recommendations);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recommendations" });
+    }
+  });
+
   // Match routes
   app.get("/api/matches", async (req, res) => {
     try {

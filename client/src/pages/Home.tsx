@@ -17,6 +17,11 @@ export default function Home() {
     queryFn: () => api.getMatches(userId),
   });
 
+  const { data: recommendedMatches = [] } = useQuery({
+    queryKey: ["recommendedMatches", userId],
+    queryFn: () => api.getRecommendedMatches(userId),
+  });
+
   const updateStatusMutation = useMutation({
     mutationFn: ({ matchId, status }: { matchId: string; status: string }) =>
       api.updateMatchStatus(matchId, status),
@@ -26,7 +31,14 @@ export default function Home() {
   });
 
   const pendingMatches = matches.filter((m: any) => m.status === "pending");
-  const currentMatch = pendingMatches[currentIndex];
+  
+  // Prefer recommended matches (from friend network) first, then pending matches
+  const allMatches = [
+    ...recommendedMatches.filter((r: any) => !pendingMatches.find(m => m.id === r.matchedBy?.id)),
+    ...pendingMatches,
+  ];
+  
+  const currentMatch = allMatches[currentIndex];
 
   const handleAction = (action: "like" | "pass") => {
     if (!currentMatch) return;
@@ -45,7 +57,7 @@ export default function Home() {
           }
 
           setTimeout(() => {
-            if (currentIndex < pendingMatches.length - 1) {
+            if (currentIndex < allMatches.length - 1) {
               setCurrentIndex((prev) => prev + 1);
             } else {
               setCurrentIndex(0);
@@ -80,7 +92,8 @@ export default function Home() {
     );
   }
 
-  const otherUser = currentMatch.otherUser;
+  const otherUser = currentMatch.otherUser || currentMatch.user;
+  const mutualFriends = currentMatch.mutualFriends || [];
 
   return (
     <div className="flex flex-col items-center h-full">
@@ -120,8 +133,16 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full text-[13px] font-semibold text-black shadow-sm">
-                  {otherUser?.relationshipGoal?.replace("_", " ") || "Looking to connect"}
+                <div className="absolute top-4 left-4 flex gap-2 flex-col">
+                  <div className="bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full text-[13px] font-semibold text-black shadow-sm">
+                    {otherUser?.relationshipGoal?.replace("_", " ") || "Looking to connect"}
+                  </div>
+                  {mutualFriends.length > 0 && (
+                    <div className="bg-primary/90 backdrop-blur-md px-3 py-1.5 rounded-full text-[12px] font-semibold text-white shadow-sm flex items-center gap-1">
+                      <span>🔗</span>
+                      {mutualFriends.length} mutual friend{mutualFriends.length > 1 ? 's' : ''}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -129,6 +150,9 @@ export default function Home() {
                 <div>
                   <div className="bg-secondary rounded-xl p-4 mb-4 relative">
                     <div className="flex items-center gap-2 mb-1.5">
+                      {mutualFriends.length > 0 && (
+                        <span className="inline-block bg-primary/20 text-primary text-[11px] font-bold px-2 py-0.5 rounded-full">NETWORK MATCH</span>
+                      )}
                       <span className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wide">
                         Vouched by {currentMatch.matchmaker?.name || "Friend"}
                       </span>
@@ -136,6 +160,24 @@ export default function Home() {
                     <p className="text-[16px] leading-snug text-foreground">
                       "{currentMatch.vouchNote || "They think you two would be a great match!"}"
                     </p>
+                    {mutualFriends.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-border/30">
+                        <p className="text-[13px] text-muted-foreground font-medium mb-2">Connected through:</p>
+                        <div className="flex gap-2 flex-wrap">
+                          {mutualFriends.slice(0, 3).map((friend: any) => (
+                            <div key={friend.id} className="flex items-center gap-1 bg-white/50 px-2 py-1 rounded-full">
+                              <img src={friend.photos?.[0]} alt={friend.name} className="w-5 h-5 rounded-full object-cover" />
+                              <span className="text-[12px] font-medium">{friend.name}</span>
+                            </div>
+                          ))}
+                          {mutualFriends.length > 3 && (
+                            <div className="px-2 py-1 text-[12px] font-medium text-muted-foreground">
+                              +{mutualFriends.length - 3} more
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-2 flex-wrap">

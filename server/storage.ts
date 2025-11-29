@@ -249,6 +249,79 @@ export class DbStorage implements IStorage {
     }));
   }
 
+  // Friend Network Recommendations
+  async getRecommendedMatches(userId: string): Promise<any[]> {
+    // Get all users who were suggested by the current user's friends (invitedBy)
+    // This creates a friend network relationship
+    const userList = await db.select().from(users);
+    const currentUser = await this.getUser(userId);
+    
+    if (!currentUser) return [];
+
+    // Find all users suggested to the current user
+    const suggestedMatches = await db.select().from(matches)
+      .where(
+        or(
+          eq(matches.user1Id, userId),
+          eq(matches.user2Id, userId)
+        )
+      );
+
+    // Get unique suggested user IDs
+    const suggestedUserIds = new Set(
+      suggestedMatches.map(m => m.user1Id === userId ? m.user2Id : m.user1Id)
+    );
+
+    // Find mutual friend network connections
+    const recommendations: any[] = [];
+    
+    for (const potentialMatch of userList) {
+      if (potentialMatch.id === userId || suggestedUserIds.has(potentialMatch.id)) continue;
+
+      // Find mutual matchmakers (people who could be vouching for both)
+      const matchesForCurrent = await db.select().from(matches)
+        .where(
+          or(
+            eq(matches.user1Id, userId),
+            eq(matches.user2Id, userId)
+          )
+        );
+
+      const matchesForPotential = await db.select().from(matches)
+        .where(
+          or(
+            eq(matches.user1Id, potentialMatch.id),
+            eq(matches.user2Id, potentialMatch.id)
+          )
+        );
+
+      // Find common matchmakers (people who've suggested to both users)
+      const currentMatchmakers = new Set(
+        matchesForCurrent.map(m => m.suggestedBy)
+      );
+      
+      const potentialMatchmakers = matchesForPotential.map(m => m.suggestedBy);
+      const mutualFriends = potentialMatchmakers.filter(mm => currentMatchmakers.has(mm));
+
+      // If they have mutual friends in the network, recommend them
+      if (mutualFriends.length > 0) {
+        const mutualFriendUsers = await Promise.all(
+          mutualFriends.map(id => this.getUser(id))
+        );
+
+        recommendations.push({
+          user: potentialMatch,
+          mutualFriends: mutualFriendUsers.filter(u => u !== undefined),
+          mutualFriendCount: mutualFriends.length,
+          matchedBy: matchesForCurrent.find(m => m.suggestedBy === mutualFriends[0]),
+        });
+      }
+    }
+
+    // Sort by mutual friend count (more connections = better recommendation)
+    return recommendations.sort((a, b) => b.mutualFriendCount - a.mutualFriendCount);
+  }
+
   // Rewards
   async getRewardsForUser(userId: string): Promise<Reward[]> {
     const result = await db.select().from(rewards)

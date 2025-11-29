@@ -37,6 +37,12 @@ export const api = {
     return res.json();
   },
 
+  async getRecommendedMatches(userId: string): Promise<any[]> {
+    const res = await fetch(`${API_BASE}/matches/recommended?userId=${userId}`);
+    if (!res.ok) throw new Error("Failed to fetch recommendations");
+    return res.json();
+  },
+
   async createMatch(match: Partial<Match>): Promise<Match> {
     const res = await fetch(`${API_BASE}/matches`, {
       method: "POST",
