@@ -1,0 +1,42 @@
+import { User, Heart, Award, MessageSquare, Calendar } from "lucide-react";
+import { Link, useLocation } from "wouter";
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+
+  const isActive = (path: string) => location === path;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-primary/20">
+      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-t border-border md:top-0 md:bottom-auto md:border-b md:border-t-0">
+        <div className="max-w-2xl mx-auto px-6 h-16 flex items-center justify-between">
+          <Link href="/" className="font-serif text-2xl font-bold tracking-tight text-primary">
+            Vouch.
+          </Link>
+          
+          <div className="flex items-center space-x-1 md:space-x-8">
+            <Link href="/" className={`p-3 rounded-full transition-all ${isActive('/') ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground'}`}>
+              <Heart className="w-6 h-6" strokeWidth={isActive('/') ? 2.5 : 2} />
+            </Link>
+            <Link href="/leaderboard" className={`p-3 rounded-full transition-all ${isActive('/leaderboard') ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground'}`}>
+              <Award className="w-6 h-6" strokeWidth={isActive('/leaderboard') ? 2.5 : 2} />
+            </Link>
+            <Link href="/feedback" className={`p-3 rounded-full transition-all ${isActive('/feedback') ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground'}`}>
+              <MessageSquare className="w-6 h-6" strokeWidth={isActive('/feedback') ? 2.5 : 2} />
+            </Link>
+            <div className="w-px h-6 bg-border mx-2 hidden md:block"></div>
+            <button className="p-1 ml-2">
+              <div className="w-8 h-8 rounded-full bg-muted overflow-hidden border border-border">
+                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop" alt="Profile" className="w-full h-full object-cover" />
+              </div>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <main className="pb-24 pt-8 md:pt-24 max-w-2xl mx-auto px-4 md:px-6 min-h-[calc(100vh-4rem)]">
+        {children}
+      </main>
+    </div>
+  );
+}
