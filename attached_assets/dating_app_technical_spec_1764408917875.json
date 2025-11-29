@@ -1,0 +1,445 @@
+{
+  "project_name": "Friend-Based Dating App (Apple Design)",
+  "version": "1.0",
+  "design_system": {
+    "typography": {
+      "font_family": "SF Pro (Apple San Francisco)",
+      "text_styles": {
+        "large_title": {
+          "size": 34,
+          "weight": "Regular",
+          "line_height": 41
+        },
+        "title_1": {
+          "size": 28,
+          "weight": "Regular",
+          "line_height": 34
+        },
+        "title_2": {
+          "size": 22,
+          "weight": "Regular",
+          "line_height": 28
+        },
+        "title_3": {
+          "size": 20,
+          "weight": "Semibold",
+          "line_height": 25
+        },
+        "headline": {
+          "size": 17,
+          "weight": "Semibold",
+          "line_height": 22
+        },
+        "body": {
+          "size": 17,
+          "weight": "Regular",
+          "line_height": 22
+        },
+        "callout": {
+          "size": 16,
+          "weight": "Regular",
+          "line_height": 21
+        },
+        "subheadline": {
+          "size": 15,
+          "weight": "Regular",
+          "line_height": 20
+        },
+        "footnote": {
+          "size": 13,
+          "weight": "Regular",
+          "line_height": 18
+        },
+        "caption_1": {
+          "size": 12,
+          "weight": "Regular",
+          "line_height": 16
+        },
+        "caption_2": {
+          "size": 11,
+          "weight": "Regular",
+          "line_height": 13
+        }
+      }
+    },
+    "colors": {
+      "system_colors": {
+        "blue": "#007AFF",
+        "green": "#34C759",
+        "red": "#FF3B30",
+        "orange": "#FF9500",
+        "yellow": "#FFCC00",
+        "purple": "#AF52DE",
+        "pink": "#FF2D55"
+      },
+      "grays": {
+        "gray": "#8E8E93",
+        "gray_2": "#AEAEB2",
+        "gray_3": "#C7C7CC",
+        "gray_4": "#D1D1D6",
+        "gray_5": "#E5E5EA",
+        "gray_6": "#F2F2F7"
+      },
+      "base": {
+        "black": "#000000",
+        "white": "#FFFFFF",
+        "background": "#FFFFFF",
+        "secondary_background": "#F2F2F7",
+        "tertiary_background": "#FFFFFF"
+      }
+    },
+    "spacing": {
+      "base_unit": 8,
+      "values": {
+        "xs": 4,
+        "sm": 8,
+        "md": 16,
+        "lg": 24,
+        "xl": 32,
+        "xxl": 48
+      }
+    },
+    "corner_radius": {
+      "small": 8,
+      "medium": 12,
+      "large": 16,
+      "extra_large": 20
+    },
+    "shadows": {
+      "card": {
+        "offset_x": 0,
+        "offset_y": 2,
+        "blur": 8,
+        "color": "rgba(0,0,0,0.1)"
+      },
+      "elevated": {
+        "offset_x": 0,
+        "offset_y": 4,
+        "blur": 12,
+        "color": "rgba(0,0,0,0.15)"
+      }
+    }
+  },
+  "data_models": {
+    "User": {
+      "id": "String (UUID)",
+      "name": "String",
+      "email": "String",
+      "phone": "String",
+      "profile_photo": "URL",
+      "bio": "String (max 500 chars)",
+      "interests": "Array<String>",
+      "relationship_goal": "Enum: ['short_term', 'friends_with_benefits', 'long_term', 'marriage']",
+      "invited_by": "User ID",
+      "invite_code": "String (unique)",
+      "created_at": "Timestamp",
+      "is_verified": "Boolean"
+    },
+    "Match": {
+      "id": "String (UUID)",
+      "user_1": "User ID",
+      "user_2": "User ID",
+      "suggested_by": "User ID (matchmaker)",
+      "status": "Enum: ['pending', 'accepted', 'rejected', 'date_scheduled', 'date_completed']",
+      "mutual_friends": "Array<User ID>",
+      "created_at": "Timestamp",
+      "accepted_at": "Timestamp?",
+      "date_scheduled_at": "Timestamp?"
+    },
+    "Feedback": {
+      "id": "String (UUID)",
+      "match_id": "Match ID",
+      "from_user": "User ID",
+      "rating": "Integer (1-5)",
+      "chemistry": "String",
+      "would_meet_again": "Boolean",
+      "notes": "String (optional)",
+      "created_at": "Timestamp",
+      "is_required_for_progress": "Boolean (true)"
+    },
+    "MatchmakerPoints": {
+      "user_id": "User ID",
+      "total_points": "Integer",
+      "successful_matches": "Integer",
+      "total_suggestions": "Integer",
+      "success_rate": "Float",
+      "level": "Enum: ['bronze', 'silver', 'gold', 'platinum']",
+      "badges": "Array<String>",
+      "rewards_earned": "Array<Reward>"
+    },
+    "Reward": {
+      "id": "String (UUID)",
+      "partner_name": "String",
+      "discount_percentage": "Integer",
+      "category": "Enum: ['food', 'entertainment', 'services']",
+      "expiry_date": "Timestamp?",
+      "redeemed": "Boolean"
+    }
+  },
+  "api_endpoints": {
+    "authentication": {
+      "POST /auth/verify-invite": {
+        "description": "Verify invite code and create account",
+        "body": {
+          "invite_code": "String",
+          "name": "String",
+          "email": "String",
+          "phone": "String"
+        },
+        "response": {
+          "user": "User",
+          "auth_token": "String"
+        }
+      },
+      "POST /auth/login": {
+        "description": "Login with credentials",
+        "body": {
+          "email": "String",
+          "password": "String"
+        },
+        "response": {
+          "user": "User",
+          "auth_token": "String"
+        }
+      }
+    },
+    "profile": {
+      "PUT /profile": {
+        "description": "Update user profile including relationship goals",
+        "body": {
+          "bio": "String?",
+          "interests": "Array<String>?",
+          "relationship_goal": "String?",
+          "profile_photo": "File?"
+        },
+        "response": {
+          "user": "User"
+        }
+      },
+      "GET /profile/:userId": {
+        "description": "Get user profile",
+        "response": {
+          "user": "User"
+        }
+      }
+    },
+    "matching": {
+      "GET /friends": {
+        "description": "Get list of friends on the platform",
+        "response": {
+          "friends": "Array<User>"
+        }
+      },
+      "POST /match/suggest": {
+        "description": "Suggest a match between two friends",
+        "body": {
+          "user_1": "User ID",
+          "user_2": "User ID",
+          "note": "String?"
+        },
+        "response": {
+          "match": "Match",
+          "points_earned": "Integer"
+        }
+      },
+      "GET /matches": {
+        "description": "Get user's matches",
+        "query": {
+          "status": "String?"
+        },
+        "response": {
+          "matches": "Array<Match>"
+        }
+      },
+      "PUT /match/:matchId/respond": {
+        "description": "Accept or reject a match",
+        "body": {
+          "action": "Enum: ['accept', 'reject']"
+        },
+        "response": {
+          "match": "Match"
+        }
+      }
+    },
+    "feedback": {
+      "POST /feedback": {
+        "description": "Submit post-date feedback (REQUIRED to unlock next match)",
+        "body": {
+          "match_id": "Match ID",
+          "rating": "Integer",
+          "chemistry": "String",
+          "would_meet_again": "Boolean",
+          "notes": "String?"
+        },
+        "response": {
+          "feedback": "Feedback",
+          "next_match_unlocked": "Boolean"
+        }
+      },
+      "GET /feedback/required": {
+        "description": "Check if user has pending feedback requirement",
+        "response": {
+          "has_pending": "Boolean",
+          "match": "Match?"
+        }
+      }
+    },
+    "gamification": {
+      "GET /matchmaker/stats": {
+        "description": "Get user's matchmaker statistics",
+        "response": {
+          "stats": "MatchmakerPoints"
+        }
+      },
+      "GET /matchmaker/leaderboard": {
+        "description": "Get top matchmakers",
+        "query": {
+          "limit": "Integer?"
+        },
+        "response": {
+          "leaderboard": "Array<MatchmakerPoints>"
+        }
+      },
+      "GET /rewards": {
+        "description": "Get available and redeemed rewards",
+        "response": {
+          "rewards": "Array<Reward>"
+        }
+      }
+    }
+  },
+  "key_business_logic": {
+    "feedback_gate": {
+      "description": "Users MUST submit feedback after each date before they can accept new matches",
+      "implementation": "Before showing new matches, check /feedback/required endpoint. If has_pending=true, display feedback modal that cannot be dismissed",
+      "flow": [
+        "Date completed \u2192 Match status = 'date_completed'",
+        "User tries to view new matches",
+        "Backend checks for pending feedback",
+        "If pending, return 403 with feedback requirement",
+        "Frontend displays fullscreen feedback modal",
+        "User submits feedback",
+        "Gate unlocked, user can proceed"
+      ]
+    },
+    "relationship_preferences": {
+      "description": "Users specify what type of relationship they seek",
+      "options": [
+        "Short-term",
+        "Friends with Benefits",
+        "Long-term",
+        "Marriage"
+      ],
+      "visibility": "Shown to matchmakers and potential matches",
+      "matching_logic": "Matchmakers can see preferences to make better suggestions"
+    },
+    "matchmaker_incentives": {
+      "points_system": {
+        "suggestion_made": 25,
+        "match_accepted": 50,
+        "date_completed": 100,
+        "positive_feedback": 150
+      },
+      "levels": {
+        "bronze": {
+          "points_required": 0
+        },
+        "silver": {
+          "points_required": 500
+        },
+        "gold": {
+          "points_required": 2000
+        },
+        "platinum": {
+          "points_required": 5000
+        }
+      },
+      "rewards": "Partner with local restaurants, cafes, entertainment venues for discount codes"
+    }
+  },
+  "screen_flows": {
+    "onboarding": [
+      "Splash screen",
+      "Invite code entry",
+      "Account creation",
+      "Profile setup (photo, bio, interests)",
+      "Relationship preference selection (REQUIRED)",
+      "Success/Welcome"
+    ],
+    "matchmaking": [
+      "Friends list",
+      "Select Friend A",
+      "Select Friend B",
+      "Preview compatibility",
+      "Confirm suggestion",
+      "Points earned animation"
+    ],
+    "getting_matched": [
+      "Match notification received",
+      "View match profile + mutual friend",
+      "See relationship preferences match",
+      "Accept or decline",
+      "Chat with icebreakers",
+      "Schedule date with discount recommendations"
+    ],
+    "post_date_feedback_gate": [
+      "Date completed",
+      "User opens app",
+      "Fullscreen feedback modal appears (BLOCKING)",
+      "Rate experience (1-5 stars)",
+      "Answer questions (chemistry, meet again)",
+      "Submit feedback",
+      "Gate unlocked, proceed to home"
+    ]
+  },
+  "ui_components": {
+    "buttons": {
+      "primary": {
+        "background": "#007AFF",
+        "text_color": "#FFFFFF",
+        "height": 50,
+        "corner_radius": 12,
+        "font": "SF Pro Semibold 17pt"
+      },
+      "secondary": {
+        "background": "#F2F2F7",
+        "text_color": "#007AFF",
+        "height": 50,
+        "corner_radius": 12,
+        "font": "SF Pro Semibold 17pt"
+      }
+    },
+    "text_fields": {
+      "standard": {
+        "height": 50,
+        "background": "#F2F2F7",
+        "corner_radius": 12,
+        "padding_horizontal": 16,
+        "font": "SF Pro Regular 17pt",
+        "placeholder_color": "#8E8E93"
+      }
+    },
+    "cards": {
+      "profile_card": {
+        "background": "#FFFFFF",
+        "corner_radius": 16,
+        "shadow": "card",
+        "padding": 16
+      }
+    },
+    "segmented_control": {
+      "relationship_preferences": {
+        "options": [
+          "Short-term",
+          "Friends with Benefits",
+          "Long-term",
+          "Marriage"
+        ],
+        "selected_color": "#007AFF",
+        "unselected_color": "#8E8E93",
+        "background": "#F2F2F7",
+        "height": 44
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+
+# Dating App Design Specification - Base64 Encoded
+
+## How to Decode and Use
+
+### Method 1: Online Base64 Decoder
+1. Copy the contents of `dating_app_spec_base64.txt`
+2. Visit: https://www.base64decode.org/
+3. Paste and decode
+4. Save as JSON file
+
+### Method 2: Command Line (macOS/Linux)
+```bash
+base64 -d dating_app_spec_base64.txt > dating_app_spec.json
+```
+
+### Method 3: Python
+```python
+import base64
+import json
+
+with open('dating_app_spec_base64.txt', 'r') as f:
+    encoded = f.read()
+
+decoded = base64.b64decode(encoded).decode('utf-8')
+spec = json.loads(decoded)
+print(json.dumps(spec, indent=2))
+```
+
+### Method 4: JavaScript/Node.js
+```javascript
+const fs = require('fs');
+
+const encoded = fs.readFileSync('dating_app_spec_base64.txt', 'utf-8');
+const decoded = Buffer.from(encoded, 'base64').toString('utf-8');
+const spec = JSON.parse(decoded);
+console.log(spec);
+```
+
+## What's Included
+
+The decoded JSON contains:
+- Complete design system (colors, typography, spacing)
+- Data models for User, Match, Feedback, Rewards
+- API endpoint specifications
+- Business logic documentation
+- Screen flows
+- UI component specifications
+
+## Implementation Notes
+
+This specification is ready for:
+- iOS development (Swift/SwiftUI)
+- React Native development
+- Backend API implementation
+- Database schema design

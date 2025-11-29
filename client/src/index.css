@@ -29,82 +29,84 @@
   --color-chart-4: hsl(var(--chart-4));
   --color-chart-5: hsl(var(--chart-5));
   
-  --font-sans: 'DM Sans', sans-serif;
-  --font-serif: 'Playfair Display', serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* LIGHT MODE - Minimal, Warm, Sophisticated */
+/* APPLE DESIGN SYSTEM - Clean, Modern, iOS-like */
 :root {
-  /* Warm Cream Background */
-  --background: 40 20% 97%;
-  --foreground: 20 10% 15%; /* Deep warm charcoal */
+  /* Base - Pure White */
+  --background: 0 0% 100%; /* #FFFFFF */
+  --foreground: 0 0% 0%; /* #000000 */
 
-  /* Cards - Slightly lighter/cleaner */
+  /* Cards - White */
   --card: 0 0% 100%;
-  --card-foreground: 20 10% 15%;
+  --card-foreground: 0 0% 0%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 20 10% 15%;
+  --popover-foreground: 0 0% 0%;
 
-  /* Primary - Muted Terracotta / Clay */
-  --primary: 14 60% 45%;
-  --primary-foreground: 40 20% 97%;
+  /* System Blue #007AFF */
+  --primary: 211 100% 50%;
+  --primary-foreground: 0 0% 100%;
 
-  /* Secondary - Sage / Muted Green */
-  --secondary: 140 15% 90%;
-  --secondary-foreground: 140 30% 25%;
+  /* System Gray 6 / Secondary Background #F2F2F7 */
+  --secondary: 240 14% 96%;
+  --secondary-foreground: 211 100% 50%; /* Blue text on secondary buttons often */
 
-  /* Muted - Warm Greys */
-  --muted: 40 10% 92%;
-  --muted-foreground: 20 5% 45%;
+  /* System Gray 2 #AEAEB2 (for muted text) */
+  --muted: 240 14% 96%;
+  --muted-foreground: 240 2% 57%; /* #8E8E93 */
 
-  /* Accent - Gold/Bronze */
-  --accent: 35 40% 90%;
-  --accent-foreground: 35 60% 30%;
+  /* System Orange #FF9500 (Accent) */
+  --accent: 35 100% 50%;
+  --accent-foreground: 0 0% 100%;
 
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
+  /* System Red #FF3B30 */
+  --destructive: 355 100% 59%;
+  --destructive-foreground: 0 0% 100%;
 
-  --border: 40 10% 88%;
-  --input: 40 10% 88%;
-  --ring: 14 60% 45%;
+  /* Borders - System Gray 4 #D1D1D6 */
+  --border: 240 5% 83%;
+  --input: 240 5% 90%; /* Slightly lighter for inputs */
+  --ring: 211 100% 50%;
 
-  --radius: 0.75rem;
+  --radius: 0.75rem; /* 12px default */
 }
 
 .dark {
-  /* Dark Mode - Deep, Rich, Luxurious */
-  --background: 20 10% 10%;
-  --foreground: 40 20% 90%;
+  /* Dark Mode - Apple System Dark */
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
 
-  --card: 20 10% 13%;
-  --card-foreground: 40 20% 90%;
+  --card: 240 4% 11%; /* System Gray 6 Dark */
+  --card-foreground: 0 0% 100%;
 
-  --popover: 20 10% 13%;
-  --popover-foreground: 40 20% 90%;
+  --popover: 240 4% 11%;
+  --popover-foreground: 0 0% 100%;
 
-  --primary: 14 50% 55%;
-  --primary-foreground: 40 20% 97%;
+  --primary: 211 100% 50%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 20 10% 18%;
-  --secondary-foreground: 40 20% 90%;
+  --secondary: 240 4% 16%; /* System Gray 5 Dark */
+  --secondary-foreground: 0 0% 100%;
 
-  --muted: 20 10% 18%;
-  --muted-foreground: 40 10% 60%;
+  --muted: 240 4% 16%;
+  --muted-foreground: 240 2% 60%;
 
-  --accent: 20 10% 18%;
-  --accent-foreground: 40 20% 90%;
+  --accent: 35 100% 50%;
+  --accent-foreground: 0 0% 100%;
 
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 0 0% 98%;
+  --destructive: 355 100% 59%;
+  --destructive-foreground: 0 0% 100%;
 
-  --border: 20 10% 20%;
-  --input: 20 10% 20%;
-  --ring: 14 50% 55%;
+  --border: 240 4% 24%;
+  --input: 240 4% 24%;
+  --ring: 211 100% 50%;
 }
 
 @layer base {
@@ -112,9 +114,22 @@
     @apply border-border;
   }
   body {
-    @apply font-sans antialiased bg-background text-foreground;
+    @apply font-sans antialiased bg-secondary text-foreground;
   }
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-serif;
+  /* Apple Design Typography */
+  h1 {
+    @apply text-[34px] font-normal leading-[41px] tracking-tight;
+  }
+  h2 {
+    @apply text-[28px] font-normal leading-[34px] tracking-tight;
+  }
+  h3 {
+    @apply text-[22px] font-normal leading-[28px] tracking-tight;
+  }
+  h4 {
+    @apply text-[20px] font-semibold leading-[25px] tracking-tight;
+  }
+  p {
+    @apply text-[17px] font-normal leading-[22px];
   }
 }
