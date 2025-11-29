@@ -12,6 +12,11 @@ export default function Home() {
   const { userId } = useUser();
   const queryClient = useQueryClient();
 
+  const { data: currentUser } = useQuery({
+    queryKey: ["user", userId],
+    queryFn: () => api.getUser(userId),
+  });
+
   const { data: matches = [], isLoading } = useQuery({
     queryKey: ["matches", userId],
     queryFn: () => api.getMatches(userId),
@@ -192,8 +197,8 @@ export default function Home() {
                         <p className="text-[12px] font-semibold text-muted-foreground mb-2">Interests:</p>
                         <div className="flex gap-2 flex-wrap">
                           {(() => {
-                            const userInterests = user?.interests || [];
-                            const commonInterests = otherUser.interests.filter(i => userInterests.includes(i));
+                            const userInterests = currentUser?.interests || [];
+                            const commonInterests = otherUser.interests.filter((i: string) => userInterests.includes(i));
                             
                             return (
                               <>
@@ -214,7 +219,7 @@ export default function Home() {
                           })()}
                         </div>
                         {(() => {
-                          const userInterests = user?.interests || [];
+                          const userInterests = currentUser?.interests || [];
                           const commonCount = otherUser.interests.filter((i: string) => userInterests.includes(i)).length;
                           return commonCount > 0 ? (
                             <p className="text-[11px] text-primary font-semibold mt-2">

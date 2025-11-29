@@ -233,6 +233,41 @@ export default function Profile() {
             </div>
           </div>
 
+          <div className="space-y-3">
+            <h3 className="text-[13px] uppercase tracking-wide text-muted-foreground font-semibold px-4">Your Interests & Hobbies</h3>
+            <div className="bg-white rounded-[12px] overflow-hidden shadow-sm p-4">
+              <FormField
+                control={form.control}
+                name="interests"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="grid grid-cols-2 gap-2">
+                      {interestOptions.map((interest) => (
+                        <button
+                          key={interest}
+                          type="button"
+                          onClick={() => toggleInterest(interest)}
+                          className={`px-3 py-2 rounded-full text-[13px] font-medium transition-colors ${
+                            (field.value || []).includes(interest)
+                              ? "bg-primary text-white"
+                              : "bg-secondary text-foreground hover:bg-secondary/80"
+                          }`}
+                        >
+                          {interest}
+                        </button>
+                      ))}
+                    </div>
+                    {(field.value || []).length > 0 && (
+                      <p className="text-[12px] text-muted-foreground mt-3">
+                        {field.value?.length} interest{(field.value?.length ?? 0) !== 1 ? 's' : ''} selected
+                      </p>
+                    )}
+                  </FormItem>
+                )}
+              />
+            </div>
+          </div>
+
           <div className="pt-4">
             <Button type="submit" disabled={updateMutation.isPending} className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90 shadow-sm">
               {updateMutation.isPending ? "Saving..." : "Save Profile"}
