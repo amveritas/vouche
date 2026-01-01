@@ -1,43 +1,33 @@
+import { useMemo } from "react";
 import { Trophy, TrendingUp, ChevronRight, Car, ShoppingBag, Utensils } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { db } from "@/lib/db";
 import { useUser } from "@/lib/UserContext";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Leaderboard() {
   const { userId } = useUser();
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
-  const { data: stats } = useQuery({
-    queryKey: ["matchmakerStats", userId],
-    queryFn: () => api.getMatchmakerStats(userId),
+  const { data } = db.useQuery({
+    matchmakerPoints: {},
+    users: {},
   });
 
-  const { data: leaderboard = [] } = useQuery({
-    queryKey: ["leaderboard"],
-    queryFn: () => api.getLeaderboard(10),
-  });
+  const stats = data?.matchmakerPoints?.find((p: any) => p.userId === userId);
+  const allUsers = data?.users || [];
 
-  const redeemMutation = useMutation({
-    mutationFn: (reward: { rewardType: string; pointsCost: number }) =>
-      api.createReward({ ...reward, userId, redeemed: false }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["matchmakerStats"] });
-      toast({
-        title: "Reward Redeemed!",
-        description: "Check your email for your reward code.",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Failed to Redeem",
-        description: error.message || "Not enough points",
-        variant: "destructive",
-      });
-    },
-  });
+  // Calculate leaderboard from all points
+  const leaderboard = useMemo(() => {
+    if (!data?.matchmakerPoints) return [];
+    const sorted = [...(data.matchmakerPoints || [])]
+      .sort((a: any, b: any) => b.totalPoints - a.totalPoints)
+      .slice(0, 10);
+    return sorted.map((points: any) => ({
+      ...points,
+      user: allUsers.find((u: any) => u.id === points.userId),
+    }));
+  }, [data?.matchmakerPoints, allUsers]);
 
   const rewards = [
     {
@@ -118,8 +108,42 @@ export default function Leaderboard() {
                       {reward.rates.map((rate, i) => (
                         <button
                           key={i}
-                          disabled={points < rate.points || redeemMutation.isPending}
-                          onClick={() => redeemMutation.mutate({ rewardType: `${reward.name} ${rate.value}`, pointsCost: rate.points })}
+                          disabled={points < rate.points}
+                          onClick={() => {
+                            if (points < rate.points) {
+                              toast({
+                                title: "Failed to Redeem",
+                                description: "Not enough points",
+                                variant: "destructive",
+                              });
+                              return;
+                            }
+                            
+                            // Generate ID for new reward
+                            const rewardId = crypto.randomUUID();
+                            db.transact(
+                              db.tx.rewards[rewardId].update({
+                                userId,
+                                rewardType: `${reward.name} ${rate.value}`,
+                                pointsCost: rate.points,
+                                redeemed: false,
+                                createdAt: Date.now(),
+                              })
+                            );
+                            
+                            // Deduct points separately
+                            const currentPoints = stats?.totalPoints || 0;
+                            db.transact(
+                              db.tx.matchmakerPoints[userId].update({
+                                totalPoints: currentPoints - rate.points,
+                              })
+                            );
+                            
+                            toast({
+                              title: "Reward Redeemed!",
+                              description: "Check your email for your reward code.",
+                            });
+                          }}
                           className={`flex flex-col items-center justify-center p-2 rounded-[12px] border transition-all ${
                             points >= rate.points
                               ? "border-primary/30 bg-primary/5 hover:bg-primary/10 cursor-pointer"

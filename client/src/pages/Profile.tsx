@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,8 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, X, CheckCircle2, UserPlus } from "lucide-react";
 import { motion } from "framer-motion";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { db } from "@/lib/db";
 import { useUser } from "@/lib/UserContext";
 
 const formSchema = z.object({
@@ -38,24 +37,13 @@ const friends = [
 export default function Profile() {
   const { toast } = useToast();
   const { userId } = useUser();
-  const queryClient = useQueryClient();
   const [photos, setPhotos] = useState<string[]>([]);
 
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["user", userId],
-    queryFn: () => api.getUser(userId),
+  const { data, isLoading } = db.useQuery({
+    users: {},
   });
 
-  const updateMutation = useMutation({
-    mutationFn: (data: any) => api.updateUser(userId, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user", userId] });
-      toast({
-        title: "Profile Updated",
-        description: "Your changes have been saved successfully.",
-      });
-    },
-  });
+  const user = data?.users?.find((u: any) => u.id === userId);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -77,19 +65,40 @@ export default function Profile() {
         relationshipGoal: user.relationshipGoal,
         pitchFriend: "",
         pitchNote: "",
-        interests: user.interests || [],
+        interests: user.interests ? (typeof user.interests === 'string' ? JSON.parse(user.interests) : user.interests) : [],
       });
-      setPhotos(user.photos || []);
+      setPhotos(user.photos ? (typeof user.photos === 'string' ? JSON.parse(user.photos) : user.photos) : []);
     }
   }, [user, form]);
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    updateMutation.mutate({
-      name: values.name,
-      bio: values.bio,
-      relationshipGoal: values.relationshipGoal,
-      photos,
-      interests: values.interests || [],
+    if (!userId || !user) return;
+    
+    // Preserve all existing user fields when updating
+    db.transact(
+      db.tx.users[userId].update({
+        name: values.name,
+        bio: values.bio || "",
+        relationshipGoal: values.relationshipGoal,
+        photos: JSON.stringify(photos),
+        interests: JSON.stringify(values.interests || []),
+        // Preserve existing fields
+        email: user.email || "",
+        invitedBy: user.invitedBy || "",
+        inviteCode: user.inviteCode || "",
+        isVerified: user.isVerified ?? false,
+        emailVerified: user.emailVerified ?? false,
+        photoVerified: user.photoVerified ?? false,
+        verificationCode: user.verificationCode || "",
+        verificationAttempts: user.verificationAttempts ?? 0,
+        verificationCodeExpiresAt: user.verificationCodeExpiresAt ?? 0,
+        createdAt: user.createdAt ?? Date.now(),
+      })
+    );
+    
+    toast({
+      title: "Profile Updated",
+      description: "Your changes have been saved successfully.",
     });
   }
 
@@ -102,10 +111,70 @@ export default function Profile() {
   };
 
   const handleAddPhoto = () => {
-    toast({
-      title: "Photo Upload",
-      description: "This would open your camera roll.",
-    });
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: "Invalid File",
+        description: "Please select an image file.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: "File Too Large",
+        description: "Please select an image smaller than 5MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check if we've reached the max number of photos
+    if (photos.length >= 6) {
+      toast({
+        title: "Maximum Photos Reached",
+        description: "You can only add up to 6 photos.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Convert image to base64 data URL
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const result = e.target?.result;
+      if (typeof result === 'string') {
+        setPhotos([...photos, result]);
+        toast({
+          title: "Photo Added",
+          description: "Your photo has been added successfully.",
+        });
+      }
+    };
+    reader.onerror = () => {
+      toast({
+        title: "Error",
+        description: "Failed to read the image file.",
+        variant: "destructive",
+      });
+    };
+    reader.readAsDataURL(file);
+
+    // Reset the input so the same file can be selected again
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -117,10 +186,18 @@ export default function Profile() {
   }
 
   return (
-    <div className="max-w-md mx-auto pb-10">
-      <header className="mb-6 flex items-center justify-between">
-        <h1 className="text-[34px] font-bold text-foreground">Profile</h1>
-      </header>
+    <div className="max-w-md mx-auto pb-28">
+      {/* Header removed - Layout component now provides it */}
+      
+      {/* Hidden file input for photo upload */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handleFileChange}
+      />
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -269,8 +346,8 @@ export default function Profile() {
           </div>
 
           <div className="pt-4">
-            <Button type="submit" disabled={updateMutation.isPending} className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90 shadow-sm">
-              {updateMutation.isPending ? "Saving..." : "Save Profile"}
+            <Button type="submit" className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90 shadow-sm">
+              Save Profile
             </Button>
           </div>
         </form>

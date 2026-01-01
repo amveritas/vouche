@@ -15,11 +15,156 @@ import {
   rewards,
 } from "@shared/schema";
 import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
+import pg from "pg";
+const { Pool } = pg;
 import { eq, desc, and, or } from "drizzle-orm";
+import { randomUUID } from "crypto";
 
-const sql = neon(process.env.DATABASE_URL!);
-const db = drizzle(sql);
+// Only initialize database if DATABASE_URL is provided (for backward compatibility)
+// Since we're using InstantDB on the client, this is optional
+let sql: any = null;
+let db: any = null;
+
+// In-memory database for development when DATABASE_URL is not set
+const inMemoryDb: {
+  users: Map<string, any>;
+  matches: Map<string, any>;
+  feedback: Map<string, any>;
+  matchmakerPoints: Map<string, any>;
+  rewards: Map<string, any>;
+} = {
+  users: new Map(),
+  matches: new Map(),
+  feedback: new Map(),
+  matchmakerPoints: new Map(),
+  rewards: new Map(),
+};
+
+let isInMemoryDb = false;
+
+if (process.env.DATABASE_URL) {
+  try {
+    const connectionString = process.env.DATABASE_URL;
+    
+    // Check if it's Supabase (use pg client) or Neon (use neon client)
+    if (connectionString.includes('supabase')) {
+      // Use pg client for Supabase
+      const pool = new Pool({
+        connectionString: connectionString,
+        ssl: {
+          rejectUnauthorized: false, // Required for Supabase
+        },
+      });
+      db = drizzlePg(pool);
+      isInMemoryDb = false;
+      console.log("✅ Connected to PostgreSQL database (Supabase)");
+    } else {
+      // Use neon client for Neon databases
+      sql = neon(connectionString, {
+        fetchConnectionCache: true,
+      });
+      db = drizzleNeon(sql);
+      isInMemoryDb = false;
+      console.log("✅ Connected to PostgreSQL database (Neon)");
+    }
+  } catch (error: any) {
+    console.error("❌ Database connection failed:", error?.message || error);
+    console.warn("Falling back to in-memory database");
+    db = createInMemoryDb();
+    isInMemoryDb = true;
+  }
+} else {
+  console.log("No DATABASE_URL set - using in-memory database for API routes");
+  db = createInMemoryDb();
+  isInMemoryDb = true;
+}
+
+function createInMemoryDb() {
+  return {
+    select: () => ({
+      from: (table: any) => ({
+        where: (condition: any) => {
+          const tableName = getTableName(table);
+          const allItems = Array.from(inMemoryDb[tableName as keyof typeof inMemoryDb].values());
+          
+          // Handle where clause - check if it's an eq() call
+          let filteredItems = allItems;
+          if (condition && typeof condition === 'function') {
+            // For drizzle's eq() function, we need to extract the field and value
+            // This is a simplified version - in real drizzle, eq() returns a SQL condition
+            // For in-memory, we'll filter manually
+            filteredItems = allItems;
+          }
+          
+          return {
+            limit: (limit: number) => {
+              return Promise.resolve(filteredItems.slice(0, limit || filteredItems.length));
+            },
+          };
+        },
+      }),
+    }),
+    insert: (table: any) => ({
+      values: (data: any | any[]) => ({
+        returning: () => {
+          const tableName = getTableName(table);
+          const items = Array.isArray(data) ? data : [data];
+          const inserted = items.map((item) => {
+            const id = item.id || randomUUID();
+            const fullItem = { 
+              ...item, 
+              id, 
+              createdAt: item.createdAt || new Date(),
+              // Ensure arrays are properly handled
+              photos: item.photos || [],
+              interests: item.interests || [],
+            };
+            inMemoryDb[tableName as keyof typeof inMemoryDb].set(id, fullItem);
+            return fullItem;
+          });
+          return Promise.resolve(inserted);
+        },
+      }),
+    }),
+    update: (table: any) => ({
+      set: (data: any) => ({
+        where: (condition: any) => {
+          const tableName = getTableName(table);
+          const tableMap = inMemoryDb[tableName as keyof typeof inMemoryDb];
+          
+          // Try to extract ID from condition if possible
+          // This is a simplified version - in real drizzle, we'd parse the SQL condition
+          return {
+            returning: () => {
+              // For now, update all items (can be improved to filter by condition)
+              const items = Array.from(tableMap.values());
+              if (items.length > 0) {
+                // If we can extract an ID from the condition, update that specific item
+                // Otherwise update the first item (simplified)
+                const itemToUpdate = items[0];
+                const updated = { ...itemToUpdate, ...data };
+                tableMap.set(updated.id, updated);
+                return Promise.resolve([updated]);
+              }
+              return Promise.resolve([]);
+            },
+          };
+        },
+      }),
+    }),
+  };
+}
+
+function getTableName(table: any): string {
+  if (table === users) return 'users';
+  if (table === matches) return 'matches';
+  if (table === feedback) return 'feedback';
+  if (table === matchmakerPoints) return 'matchmakerPoints';
+  if (table === rewards) return 'rewards';
+  return 'users'; // default
+}
 
 function generateVerificationCode(): string {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -60,19 +205,66 @@ export interface IStorage {
   redeemReward(id: string): Promise<Reward | undefined>;
 }
 
+// isInMemoryDb flag is set above
+
 export class DbStorage implements IStorage {
   // Users
   async getUser(id: string): Promise<User | undefined> {
+    if (isInMemoryDb) {
+      // Direct access to in-memory database
+      return inMemoryDb.users.get(id);
+    }
     const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
     return result[0];
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
+    if (isInMemoryDb) {
+      // Direct access to in-memory database
+      const allUsers = Array.from(inMemoryDb.users.values());
+      return allUsers.find((u: any) => u.email === email);
+    }
     const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
     return result[0];
   }
 
   async createUser(user: InsertUser): Promise<User> {
+    if (isInMemoryDb) {
+      // Direct access to in-memory database
+      const id = randomUUID();
+      const newUser: any = {
+        id,
+        name: user.name,
+        email: user.email,
+        bio: user.bio || '',
+        relationshipGoal: user.relationshipGoal,
+        photos: user.photos || [],
+        interests: user.interests || [],
+        invitedBy: user.invitedBy || null,
+        inviteCode: user.inviteCode || null,
+        isVerified: false,
+        emailVerified: false,
+        photoVerified: false,
+        verificationCode: null,
+        verificationAttempts: 0,
+        verificationCodeExpiresAt: null,
+        createdAt: new Date(),
+      };
+      inMemoryDb.users.set(id, newUser);
+      
+      // Initialize matchmaker points
+      const pointsId = randomUUID();
+      inMemoryDb.matchmakerPoints.set(pointsId, {
+        id: pointsId,
+        userId: id,
+        totalPoints: 0,
+        successfulMatches: 0,
+        totalSuggestions: 0,
+      });
+      
+      return newUser;
+    }
+    
     const result = await db.insert(users).values(user).returning();
     
     // Initialize matchmaker points for new user
@@ -87,6 +279,14 @@ export class DbStorage implements IStorage {
   }
 
   async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
+    if (isInMemoryDb) {
+      // Direct access to in-memory database
+      const user = inMemoryDb.users.get(id);
+      if (!user) return undefined;
+      const updated = { ...user, ...data };
+      inMemoryDb.users.set(id, updated);
+      return updated;
+    }
     const result = await db.update(users).set(data).where(eq(users.id, id)).returning();
     return result[0];
   }
@@ -96,11 +296,25 @@ export class DbStorage implements IStorage {
     const code = generateVerificationCode();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
     
-    await db.update(users).set({
-      verificationCode: code,
-      verificationCodeExpiresAt: expiresAt,
-      verificationAttempts: 0,
-    }).where(eq(users.id, userId));
+    if (isInMemoryDb) {
+      // Direct access to in-memory database
+      const user = inMemoryDb.users.get(userId);
+      if (user) {
+        const updated = {
+          ...user,
+          verificationCode: code,
+          verificationCodeExpiresAt: expiresAt,
+          verificationAttempts: 0,
+        };
+        inMemoryDb.users.set(userId, updated);
+      }
+    } else {
+      await db.update(users).set({
+        verificationCode: code,
+        verificationCodeExpiresAt: expiresAt,
+        verificationAttempts: 0,
+      }).where(eq(users.id, userId));
+    }
     
     console.log(`[Demo Mode] Verification code for ${email}: ${code}`);
     return code;

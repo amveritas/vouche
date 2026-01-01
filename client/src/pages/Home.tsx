@@ -1,68 +1,146 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MapPin, Quote, Heart, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { db } from "@/lib/db";
 import { useUser } from "@/lib/UserContext";
 
 export default function Home() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const { toast } = useToast();
   const { userId } = useUser();
-  const queryClient = useQueryClient();
 
-  const { data: currentUser } = useQuery({
-    queryKey: ["user", userId],
-    queryFn: () => api.getUser(userId),
+  // Get all data needed - InstantDB will sync automatically
+  const { data, isLoading } = db.useQuery({
+    users: {},
+    matches: {},
   });
 
-  const { data: matches = [], isLoading } = useQuery({
-    queryKey: ["matches", userId],
-    queryFn: () => api.getMatches(userId),
-  });
+  // Filter in JavaScript
+  const currentUser = (data?.users || []).find((u: any) => u.id === userId);
+  const allUsers = data?.users || [];
+  const allMatches = data?.matches || [];
+  
+  // Get matches for current user
+  const myMatches = allMatches.filter(
+    (m: any) => m.user1Id === userId || m.user2Id === userId
+  );
 
-  const { data: recommendedMatches = [] } = useQuery({
-    queryKey: ["recommendedMatches", userId],
-    queryFn: () => api.getRecommendedMatches(userId),
-  });
+  // Process matches with user details
+  const matches = useMemo(() => {
+    if (!myMatches || !allUsers) return [];
+    return myMatches.map((match: any) => {
+      const otherUserId = match.user1Id === userId ? match.user2Id : match.user1Id;
+      const otherUser = allUsers.find((u: any) => u.id === otherUserId);
+      const matchmaker = allUsers.find((u: any) => u.id === match.suggestedBy);
+      return {
+        id: match.id,
+        user1Id: match.user1Id,
+        user2Id: match.user2Id,
+        suggestedBy: match.suggestedBy,
+        vouchNote: match.vouchNote,
+        status: match.status,
+        createdAt: match.createdAt,
+        acceptedAt: match.acceptedAt,
+        otherUser,
+        matchmaker,
+      };
+    });
+  }, [myMatches, allUsers, userId]);
 
-  const updateStatusMutation = useMutation({
-    mutationFn: ({ matchId, status }: { matchId: string; status: string }) =>
-      api.updateMatchStatus(matchId, status),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["matches"] });
-    },
-  });
+  // Calculate recommended matches based on mutual friends
+  const recommendedMatches = useMemo(() => {
+    if (!allUsers || !allMatches) return [];
+    
+    // Get matches for current user
+    const currentUserMatches = myMatches;
+    
+    // Get suggested user IDs (already matched)
+    const suggestedUserIds = new Set(
+      currentUserMatches.map((m: any) =>
+        m.user1Id === userId ? m.user2Id : m.user1Id
+      )
+    );
+    
+    // Get matchmakers for current user
+    const currentMatchmakers = new Set(
+      currentUserMatches.map((m: any) => m.suggestedBy)
+    );
+    
+    const recommendations: any[] = [];
+    
+    for (const potentialMatch of allUsers) {
+      if (potentialMatch.id === userId || suggestedUserIds.has(potentialMatch.id)) continue;
+      if (!potentialMatch.isVerified) continue;
+      
+      // Get matches for potential match
+      const potentialMatches = allMatches.filter(
+        (m: any) => m.user1Id === potentialMatch.id || m.user2Id === potentialMatch.id
+      );
+      
+      // Find mutual matchmakers (friends)
+      const potentialMatchmakers = potentialMatches.map((m: any) => m.suggestedBy);
+      const mutualFriends = potentialMatchmakers.filter((mm: string) => currentMatchmakers.has(mm));
+      
+      if (mutualFriends.length > 0) {
+        const mutualFriendUsers = mutualFriends
+          .map((id: string) => allUsers.find((u: any) => u.id === id))
+          .filter((u: any) => u !== undefined);
+        
+        const matchedBy = currentUserMatches.find((m: any) => mutualFriends.includes(m.suggestedBy));
+        const matchmakerUserId = matchedBy?.suggestedBy || mutualFriends[0];
+        const matchmakerUser = allUsers.find((u: any) => u.id === matchmakerUserId);
+        
+        recommendations.push({
+          id: `rec-${potentialMatch.id}`,
+          user: potentialMatch,
+          otherUser: potentialMatch,
+          mutualFriends: mutualFriendUsers,
+          mutualFriendCount: mutualFriends.length,
+          matchmaker: matchmakerUser,
+          matchedBy,
+          vouchNote: "You have mutual friends!",
+          status: 'pending',
+        });
+      }
+    }
+    
+    return recommendations.sort((a, b) => b.mutualFriendCount - a.mutualFriendCount);
+  }, [allUsers, allMatches, myMatches, userId]);
 
   const pendingMatches = matches.filter((m: any) => m.status === "pending");
   
   // Prefer recommended matches (from friend network) first, then pending matches
-  const allMatches = [
+  const allMatchesList = [
     ...recommendedMatches.filter((r: any) => !pendingMatches.find(m => m.id === r.matchedBy?.id)),
     ...pendingMatches,
   ];
   
-  const currentMatch = allMatches[currentIndex];
+  const currentMatch = allMatchesList[currentIndex];
 
   const handleAction = (action: "like" | "pass") => {
     if (!currentMatch) return;
 
     const status = action === "like" ? "accepted" : "rejected";
+    const acceptedAt = action === "like" ? Date.now() : undefined;
     
-    updateStatusMutation.mutate(
-      { matchId: currentMatch.id, status },
-      {
-        onSuccess: () => {
-          if (action === "like") {
-            toast({
-              title: "Request Sent",
-              description: `We've let ${currentMatch.matchmaker?.name} know you're interested.`,
-            });
-          }
+    // Update match status using InstantDB transaction
+    db.transact(
+      db.tx.matches[currentMatch.id].update({
+        status,
+        ...(acceptedAt && { acceptedAt }),
+      })
+    );
+
+    if (action === "like") {
+      toast({
+        title: "Request Sent",
+        description: `We've let ${currentMatch.matchmaker?.name || currentMatch.matchmaker?.name} know you're interested.`,
+      });
+    }
 
           setTimeout(() => {
-            if (currentIndex < allMatches.length - 1) {
+            if (currentIndex < allMatchesList.length - 1) {
               setCurrentIndex((prev) => prev + 1);
             } else {
               setCurrentIndex(0);
@@ -72,9 +150,6 @@ export default function Home() {
               });
             }
           }, 300);
-        },
-      }
-    );
   };
 
   if (isLoading) {
@@ -120,7 +195,10 @@ export default function Home() {
             <div className="w-full h-full bg-white rounded-[20px] shadow-lg overflow-hidden flex flex-col relative">
               <div className="relative h-[68%] w-full overflow-hidden">
                 <img
-                  src={otherUser?.photos?.[0] || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=400&fit=crop"}
+                  src={(() => {
+                    const photos = otherUser?.photos ? (typeof otherUser.photos === 'string' ? JSON.parse(otherUser.photos) : otherUser.photos) : [];
+                    return photos?.[0] || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&h=400&fit=crop";
+                  })()}
                   alt={otherUser?.name}
                   className="w-full h-full object-cover"
                 />
@@ -169,12 +247,15 @@ export default function Home() {
                       <div className="mt-3 pt-3 border-t border-border/30">
                         <p className="text-[13px] text-muted-foreground font-medium mb-2">Connected through:</p>
                         <div className="flex gap-2 flex-wrap">
-                          {mutualFriends.slice(0, 3).map((friend: any) => (
-                            <div key={friend.id} className="flex items-center gap-1 bg-white/50 px-2 py-1 rounded-full">
-                              <img src={friend.photos?.[0]} alt={friend.name} className="w-5 h-5 rounded-full object-cover" />
-                              <span className="text-[12px] font-medium">{friend.name}</span>
-                            </div>
-                          ))}
+                          {mutualFriends.slice(0, 3).map((friend: any) => {
+                            const friendPhotos = friend.photos ? (typeof friend.photos === 'string' ? JSON.parse(friend.photos) : friend.photos) : [];
+                            return (
+                              <div key={friend.id} className="flex items-center gap-1 bg-white/50 px-2 py-1 rounded-full">
+                                <img src={friendPhotos?.[0]} alt={friend.name} className="w-5 h-5 rounded-full object-cover" />
+                                <span className="text-[12px] font-medium">{friend.name}</span>
+                              </div>
+                            );
+                          })}
                           {mutualFriends.length > 3 && (
                             <div className="px-2 py-1 text-[12px] font-medium text-muted-foreground">
                               +{mutualFriends.length - 3} more
@@ -192,59 +273,52 @@ export default function Home() {
                       </span>
                     </div>
                     
-                    {otherUser?.interests && otherUser.interests.length > 0 && (
-                      <div>
-                        <p className="text-[12px] font-semibold text-muted-foreground mb-2">Interests:</p>
-                        <div className="flex gap-2 flex-wrap">
-                          {(() => {
-                            const userInterests = currentUser?.interests || [];
-                            const commonInterests = otherUser.interests.filter((i: string) => userInterests.includes(i));
-                            
-                            return (
-                              <>
-                                {otherUser.interests.map((interest: string) => (
-                                  <span
-                                    key={interest}
-                                    className={`px-2.5 py-1 rounded-full text-[12px] font-medium ${
-                                      commonInterests.includes(interest)
-                                        ? "bg-primary/20 text-primary"
-                                        : "bg-secondary text-muted-foreground"
-                                    }`}
-                                  >
-                                    {commonInterests.includes(interest) ? "✓ " : ""}{interest}
-                                  </span>
-                                ))}
-                              </>
-                            );
-                          })()}
-                        </div>
-                        {(() => {
-                          const userInterests = currentUser?.interests || [];
-                          const commonCount = otherUser.interests.filter((i: string) => userInterests.includes(i)).length;
-                          return commonCount > 0 ? (
-                            <p className="text-[11px] text-primary font-semibold mt-2">
-                              {commonCount} interest{commonCount !== 1 ? 's' : ''} in common
-                            </p>
-                          ) : null;
-                        })()}
-                      </div>
-                    )}
+                    {otherUser?.interests && (() => {
+                      const otherInterests = typeof otherUser.interests === 'string' ? JSON.parse(otherUser.interests) : otherUser.interests;
+                      const userInterests = currentUser?.interests ? (typeof currentUser.interests === 'string' ? JSON.parse(currentUser.interests) : currentUser.interests) : [];
+                      if (otherInterests && otherInterests.length > 0) {
+                        const commonInterests = otherInterests.filter((i: string) => userInterests.includes(i));
+                        return (
+                          <div>
+                            <p className="text-[12px] font-semibold text-muted-foreground mb-2">Interests:</p>
+                            <div className="flex gap-2 flex-wrap">
+                              {otherInterests.map((interest: string) => (
+                                <span
+                                  key={interest}
+                                  className={`px-2.5 py-1 rounded-full text-[12px] font-medium ${
+                                    commonInterests.includes(interest)
+                                      ? "bg-primary/20 text-primary"
+                                      : "bg-secondary text-muted-foreground"
+                                  }`}
+                                >
+                                  {commonInterests.includes(interest) ? "✓ " : ""}{interest}
+                                </span>
+                              ))}
+                            </div>
+                            {commonInterests.length > 0 && (
+                              <p className="text-[11px] text-primary font-semibold mt-2">
+                                {commonInterests.length} interest{commonInterests.length !== 1 ? 's' : ''} in common
+                              </p>
+                            )}
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 mt-2">
                   <button
                     onClick={() => handleAction("pass")}
-                    disabled={updateStatusMutation.isPending}
-                    className="flex items-center justify-center gap-2 h-[50px] rounded-xl bg-secondary text-primary font-semibold text-[17px] hover:bg-secondary/80 transition-colors disabled:opacity-50"
+                    className="flex items-center justify-center gap-2 h-[50px] rounded-xl bg-secondary text-primary font-semibold text-[17px] hover:bg-secondary/80 transition-colors"
                   >
                     <X className="w-5 h-5" />
                     Pass
                   </button>
                   <button
                     onClick={() => handleAction("like")}
-                    disabled={updateStatusMutation.isPending}
-                    className="flex items-center justify-center gap-2 h-[50px] rounded-xl bg-primary text-white font-semibold text-[17px] hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50"
+                    className="flex items-center justify-center gap-2 h-[50px] rounded-xl bg-primary text-white font-semibold text-[17px] hover:bg-primary/90 transition-colors shadow-sm"
                   >
                     <Heart className="w-5 h-5 fill-current" />
                     Connect

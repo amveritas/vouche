@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { useState, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { db } from "@/lib/db";
 import { useUser } from "@/lib/UserContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -12,16 +12,20 @@ export default function Verify() {
   const { userId } = useUser();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const queryClient = useQueryClient();
 
-  const { data: user } = useQuery({
-    queryKey: ["user", userId],
-    queryFn: () => api.getUser(userId),
+  const { data } = db.useQuery({
+    users: {},
   });
 
-  const [step, setStep] = useState<"email" | "code" | "photos">(
-    user?.emailVerified ? "photos" : "email"
-  );
+  const user = data?.users?.find((u: any) => u.id === userId);
+
+  const [step, setStep] = useState<"email" | "code" | "photos">("email");
+
+  useEffect(() => {
+    if (user?.emailVerified) {
+      setStep("photos");
+    }
+  }, [user]);
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -52,7 +56,12 @@ export default function Verify() {
         return r.json();
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user"] });
+      // Update user in InstantDB
+      db.transact(
+        db.tx.users[userId].update({
+          emailVerified: true,
+        })
+      );
       setStep("photos");
       toast({
         title: "Email Verified!",
@@ -76,7 +85,13 @@ export default function Verify() {
         body: JSON.stringify({ userId }),
       }).then((r) => r.json()),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user"] });
+      // Update user in InstantDB
+      db.transact(
+        db.tx.users[userId].update({
+          photoVerified: true,
+          isVerified: true,
+        })
+      );
       toast({
         title: "Verification Complete!",
         description: "Welcome to Vouche!",

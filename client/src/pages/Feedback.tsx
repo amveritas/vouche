@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { db } from "@/lib/db";
 import { useUser } from "@/lib/UserContext";
 import { useLocation } from "wouter";
 
@@ -22,27 +22,34 @@ const formSchema = z.object({
 export default function Feedback() {
   const { toast } = useToast();
   const { userId } = useUser();
-  const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
 
-  const { data: matches = [] } = useQuery({
-    queryKey: ["matches", userId],
-    queryFn: () => api.getMatches(userId),
+  const { data } = db.useQuery({
+    matches: {},
+    feedback: {},
+    users: {},
   });
 
-  const completedMatch = matches.find((m: any) => m.status === "date_completed");
+  const allMatches = data?.matches || [];
+  const allUsers = data?.users || [];
+  
+  const matches = allMatches
+    .filter((m: any) => (m.user1Id === userId || m.user2Id === userId) && m.status === "date_completed")
+    .map((match: any) => {
+      const otherUserId = match.user1Id === userId ? match.user2Id : match.user1Id;
+      const otherUser = allUsers.find((u: any) => u.id === otherUserId);
+      return {
+        ...match,
+        otherUser,
+      };
+    });
 
-  const feedbackMutation = useMutation({
-    mutationFn: (data: any) => api.createFeedback(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["matches"] });
-      toast({
-        title: "Feedback Submitted",
-        description: "Thank you. Your feedback helps us improve matches.",
-      });
-      setLocation("/");
-    },
-  });
+  // Filter out matches that already have feedback
+  const completedMatch = useMemo(() => {
+    const userFeedback = (data?.feedback || []).filter((f: any) => f.fromUserId === userId);
+    const feedbackMatchIds = new Set(userFeedback.map((f: any) => f.matchId));
+    return matches.find((m: any) => !feedbackMatchIds.has(m.id));
+  }, [matches, data?.feedback, userId]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -62,14 +69,25 @@ export default function Feedback() {
       return;
     }
 
-    feedbackMutation.mutate({
-      matchId: completedMatch.id,
-      fromUserId: userId,
-      rating: parseInt(values.rating),
-      vibe: values.vibe,
-      secondDate: values.secondDate === "yes",
-      notes: values.notes,
+    // Generate ID for new feedback
+    const feedbackId = crypto.randomUUID();
+    db.transact(
+      db.tx.feedback[feedbackId].update({
+        matchId: completedMatch.id,
+        fromUserId: userId,
+        rating: parseInt(values.rating),
+        vibe: values.vibe,
+        secondDate: values.secondDate === "yes",
+        notes: values.notes || "",
+        createdAt: Date.now(),
+      })
+    );
+
+    toast({
+      title: "Feedback Submitted",
+      description: "Thank you. Your feedback helps us improve matches.",
     });
+    setLocation("/");
   }
 
   if (!completedMatch) {
@@ -215,8 +233,8 @@ export default function Feedback() {
             />
           </div>
 
-          <Button type="submit" disabled={feedbackMutation.isPending} className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90">
-            {feedbackMutation.isPending ? "Submitting..." : "Submit Feedback"}
+          <Button type="submit" className="w-full h-[50px] rounded-[12px] text-[17px] font-semibold bg-primary text-white hover:bg-primary/90">
+            Submit Feedback
           </Button>
         </form>
       </Form>
